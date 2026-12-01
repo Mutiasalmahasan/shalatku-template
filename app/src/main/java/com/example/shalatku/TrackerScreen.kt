@@ -1,5 +1,6 @@
 package com.example.shalatku
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,7 @@ fun TrackerScreen(
     doneCount: Int,
     onToggle: (String) -> Unit,
     onClear: () -> Unit,
+    onPrayerClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(16.dp)) {
@@ -55,7 +57,14 @@ fun TrackerScreen(
                     checked = done,
                     onCheckedChange = { onToggle(prayer.name) }
                 )
-                Text(prayer.name, style = MaterialTheme.typography.titleMedium)
+                // M17: tapping the name opens the detail screen. The checkbox only toggles.
+                Text(
+                    prayer.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable { onPrayerClick(prayer.name) }
+                )
             }
         }
     }

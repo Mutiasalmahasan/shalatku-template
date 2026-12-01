@@ -1,0 +1,10 @@
+[
+    {
+        "merged": "com.example.shalatku.app-debug-37:/drawable_ic_launcher_foreground.xml.flat",
+        "source": "com.example.shalatku.app-main-39:/drawable/ic_launcher_foreground.xml"
+    },
+    {
+        "merged": "com.example.shalatku.app-debug-37:/mipmap-anydpi_ic_launcher.xml.flat",
+        "source": "com.example.shalatku.app-main-39:/mipmap-anydpi/ic_launcher.xml"
+    }
+]

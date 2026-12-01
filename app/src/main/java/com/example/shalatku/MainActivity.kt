@@ -24,6 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.example.shalatku.ui.theme.ShalatkuTheme
 
 // Material "expanded" width breakpoint (M11): at this width or more, Home shows two panes.
@@ -37,6 +41,44 @@ class MainActivity : ComponentActivity() {
             ShalatkuTheme {
                 ShalatkuApp()
             }
+        }
+    }
+}
+
+// M17 Task C: look up a prayer by name from the current UI state.
+fun getPrayerByName(uiState: SalatKuUiState, name: String): Prayer? =
+    uiState.prayers.find { it.name == name }
+
+// M17 Task D: a small nested NavHost that lives inside the Tracker tab only.
+@Composable
+fun TrackerTabWithDetail(
+    viewModel: SalatKuViewModel,
+    uiState: SalatKuUiState,
+    modifier: Modifier = Modifier
+) {
+    val navController = rememberNavController()
+    NavHost(
+        navController = navController,
+        startDestination = Home,
+        modifier = modifier
+    ) {
+        composable<Home> {
+            TrackerScreen(
+                prayers = uiState.prayers,
+                donePrayers = uiState.donePrayers,
+                doneCount = uiState.doneCount,
+                onToggle = { viewModel.onEvent(SalatKuEvent.PrayerToggled(it)) },
+                onClear = { viewModel.onEvent(SalatKuEvent.PrayersCleared) },
+                onPrayerClick = { name -> navController.navigate(PrayerDetail(name)) },
+                modifier = Modifier
+            )
+        }
+        composable<PrayerDetail> { backStackEntry ->
+            val route = backStackEntry.toRoute<PrayerDetail>()
+            PrayerDetailScreen(
+                prayer = getPrayerByName(uiState, route.name),
+                onBack = { navController.popBackStack() }
+            )
         }
     }
 }
@@ -90,12 +132,9 @@ fun ShalatkuApp(viewModel: SalatKuViewModel = viewModel()) {
                 modifier = contentModifier,
                 expanded = expanded
             )
-            1 -> TrackerScreen(
-                prayers = uiState.prayers,
-                donePrayers = uiState.donePrayers,
-                doneCount = uiState.doneCount,
-                onToggle = { viewModel.onEvent(SalatKuEvent.PrayerToggled(it)) },
-                onClear = { viewModel.onEvent(SalatKuEvent.PrayersCleared) },
+            1 -> TrackerTabWithDetail(
+                viewModel = viewModel,
+                uiState = uiState,
                 modifier = contentModifier
             )
             2 -> TasbihScreen(
