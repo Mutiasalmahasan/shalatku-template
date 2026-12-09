@@ -103,7 +103,13 @@ fun ShalatkuApp(viewModel: SalatKuViewModel = viewModel()) {
                     selectedDay = uiState.selectedDay,
                     onSelectDay = { viewModel.onEvent(SalatKuEvent.DaySelected(it)) },
                     modifier = Modifier,
-                    expanded = expanded
+                    expanded = expanded,
+                    isLoading = uiState.isLoading,
+                    errorMessage = uiState.errorMessage,
+                    reminder = uiState.reminder,
+                    onLoad = { viewModel.onEvent(SalatKuEvent.PrayersLoadRequested) },
+                    onLoadWithError = { viewModel.onEvent(SalatKuEvent.PrayersLoadRequestedWithFailure) },
+                    onCancel = { viewModel.onEvent(SalatKuEvent.PrayersLoadCancelled) }
                 )
             }
             composable<Tracker> {

@@ -31,3 +31,12 @@ Reference only. **No runnable code for these pitfalls is in this project.** The 
 ## How to demonstrate in class
 
 Do the demos in a scratch branch, or undo them afterwards. Starting from this project, the demo for Pitfall 1 needs the state class change and a temporary extra ViewModel function, and the Tracker call site must be pointed at it. Because the ViewModel's functions are private (Single Event Entry Point feature), the demo function also has to be reachable (for example through a temporary `onEvent` branch). Reset to the committed state when done.
+## Coroutines: Hasil Pengujian
+
+| # | Aksi | Hasil (observasi saya)                                         |
+|---|------|----------------------------------------------------------------|
+| 1 | Tap Load | teks reminder muncul                                           |
+| 2 | Tap Load, langsung Cancel | tidak ada data atau reminder baru                              |
+| 3 | Tap Load (fail) | muncul error:no connection                                     |
+| 4 | Tap Load dua kali cepat | hanya satu  hasil yang muncul sekitar 2 detik stelah tap kedua |
+| 5 | Rotate saat loading | spinner tetap tampil setelah layar berputar                    |
