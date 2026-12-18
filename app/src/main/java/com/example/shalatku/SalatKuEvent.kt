@@ -1,6 +1,7 @@
 package com.example.shalatku
 
 sealed interface SalatKuEvent {
+    data object AppStarted : SalatKuEvent
     data class PrayerToggled(val name: String) : SalatKuEvent
     data object PrayersCleared : SalatKuEvent
     data class DaySelected(val index: Int) : SalatKuEvent

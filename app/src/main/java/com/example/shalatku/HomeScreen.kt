@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,8 +25,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.shalatku.ui.theme.ShalatkuTheme
 
-// Stateless. `expanded` is an M11 detail: false = one column, true = list + Qibla placeholder.
-// M18: loading/error/reminder come in as plain values; the buttons only report taps.
 @Composable
 fun HomeScreen(
     prayers: List<Prayer>,
@@ -38,6 +35,8 @@ fun HomeScreen(
     isLoading: Boolean = false,
     errorMessage: String? = null,
     reminder: String? = null,
+    qiblaDirection: Double? = null,
+    locationLabel: String? = null,
     onLoad: () -> Unit = {},
     onLoadWithError: () -> Unit = {},
     onCancel: () -> Unit = {}
@@ -50,14 +49,20 @@ fun HomeScreen(
                 onLoad, onLoadWithError, onCancel,
                 Modifier.weight(1f)
             )
-            QiblaPlaceholder(Modifier.weight(1f).fillMaxHeight().padding(16.dp))
+            QiblaCard(
+                qiblaDirection, locationLabel,
+                Modifier.weight(1f).fillMaxHeight().padding(16.dp)
+            )
         }
     } else {
         PrayerList(
             prayers, selectedDay, onSelectDay,
             isLoading, errorMessage, reminder,
             onLoad, onLoadWithError, onCancel,
-            modifier
+            modifier,
+            qiblaContent = {
+                QiblaCard(qiblaDirection, locationLabel, Modifier.padding(horizontal = 16.dp))
+            }
         )
     }
 }
@@ -73,7 +78,8 @@ private fun PrayerList(
     onLoad: () -> Unit,
     onLoadWithError: () -> Unit,
     onCancel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    qiblaContent: (@Composable () -> Unit)? = null
 ) {
     LazyColumn(
         modifier = modifier,
@@ -84,11 +90,9 @@ private fun PrayerList(
             DateStrip(sampleDays, selectedDay, onSelectDay, Modifier.padding(bottom = 8.dp))
         }
         item {
-            // M11 hierarchy: hero first, then the list, then secondary text.
             HeroCard(sampleDays.getOrNull(selectedDay), Modifier.padding(horizontal = 16.dp))
         }
         item {
-            // M18: Load / Load (fail) / Cancel controls.
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -148,6 +152,7 @@ private fun PrayerList(
         items(prayers, key = { it.name }) { prayer ->
             PrayerCard(prayer, Modifier.padding(horizontal = 16.dp))
         }
+        qiblaContent?.let { content -> item { content() } }
     }
 }
 
@@ -174,7 +179,6 @@ fun PrayerCard(prayer: Prayer, modifier: Modifier = Modifier) {
     Card(
         modifier
             .fillMaxWidth()
-            // M11: TalkBack reads "Subuh, 04:35" as one item.
             .semantics(mergeDescendants = true) {
                 contentDescription = "${prayer.name}, ${prayer.time}"
             }
@@ -190,33 +194,9 @@ fun PrayerCard(prayer: Prayer, modifier: Modifier = Modifier) {
     }
 }
 
-// Empty on purpose: the Qibla compass arrives in a later meeting.
-@Composable
-private fun QiblaPlaceholder(modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Qibla (coming soon)", style = MaterialTheme.typography.titleMedium)
-        }
-    }
-}
-
 @Preview(showBackground = true)
 @Composable
 fun HomeScreenPreview() {
-    ShalatkuTheme {
-        HomeScreen(samplePrayers, selectedDay = 2, onSelectDay = {})
-    }
-}
-
-@Preview(showBackground = true, fontScale = 2f)
-@Composable
-fun HomeScreenLargeFontPreview() {
     ShalatkuTheme {
         HomeScreen(samplePrayers, selectedDay = 2, onSelectDay = {})
     }
@@ -227,13 +207,5 @@ fun HomeScreenLargeFontPreview() {
 fun HomeScreenDarkPreview() {
     ShalatkuTheme {
         HomeScreen(samplePrayers, selectedDay = 2, onSelectDay = {})
-    }
-}
-
-@Preview(showBackground = true, widthDp = 900, heightDp = 600)
-@Composable
-fun HomeScreenExpandedPreview() {
-    ShalatkuTheme {
-        HomeScreen(samplePrayers, selectedDay = 2, onSelectDay = {}, expanded = true)
     }
 }

@@ -1,8 +1,13 @@
+
 package com.example.shalatku
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.shalatku.data.LocationProvider
+import com.example.shalatku.data.PrayerLogDao
+import com.example.shalatku.data.PrayerLogEntry
 import com.example.shalatku.data.PrayerRepository
+import com.example.shalatku.data.SettingsStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -11,21 +16,57 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 import java.io.IOException
+import java.time.LocalDate
 
 class SalatKuViewModel(
+    private val dao: PrayerLogDao,
+    private val settingsRepository: SettingsStore,
+    private val locationProvider: LocationProvider,
     private val repository: PrayerRepository = PrayerRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SalatKuUiState())
     val uiState: StateFlow<SalatKuUiState> = _uiState.asStateFlow()
 
-    // M18: reference to the in-flight load, so it can be cancelled.
     private var loadJob: Job? = null
+    private val today: String get() = LocalDate.now().toString()
 
-    // M13 CP3: the one public entry point. The action functions below are private.
+    init {
+        observePrayerLog()
+        observeSettings()
+    }
+
+    // Tahap 2: Room
+    private fun observePrayerLog() {
+        viewModelScope.launch {
+            dao.observeByDate(today).collect { entries ->
+                val done = entries
+                    .filter { it.isDone }
+                    .map { it.prayerName }
+
+                _uiState.update {
+                    it.copy(donePrayers = done)
+                }
+            }
+        }
+    }
+
+    // Tahap 3: DataStore
+    private fun observeSettings() {
+        viewModelScope.launch {
+            settingsRepository.roundSize.collect { size ->
+                _uiState.update {
+                    it.copy(roundSize = size)
+                }
+            }
+        }
+    }
+
     fun onEvent(event: SalatKuEvent) {
         when (event) {
+            SalatKuEvent.AppStarted -> Unit
             is SalatKuEvent.PrayerToggled -> togglePrayer(event.name)
             SalatKuEvent.PrayersCleared -> clearPrayers()
             is SalatKuEvent.DaySelected -> selectDay(event.index)
@@ -33,67 +74,117 @@ class SalatKuViewModel(
             SalatKuEvent.TasbihReset -> resetTasbih()
             is SalatKuEvent.RoundSizeSelected -> setRoundSize(event.size)
             SalatKuEvent.PrayersLoadRequested -> loadPrayers()
-            SalatKuEvent.PrayersLoadRequestedWithFailure -> loadPrayers(shouldFail = true)
+            SalatKuEvent.PrayersLoadRequestedWithFailure ->
+                loadPrayers(shouldFail = true)
             SalatKuEvent.PrayersLoadCancelled -> cancelLoading()
         }
     }
 
+    // Tahap 4 dan 5: Jadwal salat + arah kiblat
     private fun loadPrayers(shouldFail: Boolean = false) {
-        loadJob?.cancel() // a new load replaces any load still in flight
+        loadJob?.cancel()
+
         loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update {
+                it.copy(isLoading = true, errorMessage = null)
+            }
+
             try {
                 coroutineScope {
-                    // Both calls start at the same time (parallel).
-                    val prayersDeferred = async {
-                        if (shouldFail) repository.getPrayersWithFailure()
-                        else repository.getPrayers()
+                    val reminderDeferred = async {
+                        repository.getReminder()
                     }
-                    val reminderDeferred = async { repository.getReminder() }
 
-                    val prayers = prayersDeferred.await()
-                    val reminder = reminderDeferred.await()
+                    if (shouldFail) {
+                        repository.getPrayersWithFailure()
+                    } else {
+                        val (lat, lon) = locationProvider.getLastLocation()
 
-                    _uiState.update {
-                        it.copy(prayers = prayers, reminder = reminder, isLoading = false)
+                        val prayersDeferred = async {
+                            repository.getPrayersFromApi(lat, lon)
+                        }
+
+                        val qiblaDeferred = async {
+                            repository.getQiblaDirection(lat, lon)
+                        }
+
+                        val prayers = prayersDeferred.await()
+                        val (direction, locationLabel) = qiblaDeferred.await()
+                        val reminder = reminderDeferred.await()
+
+                        _uiState.update {
+                            it.copy(
+                                prayers = prayers,
+                                reminder = reminder,
+                                qiblaDirection = direction,
+                                locationLabel = locationLabel,
+                                isLoading = false,
+                                errorMessage = null
+                            )
+                        }
                     }
                 }
             } catch (e: IOException) {
-                // Old prayers stay; only the error is shown. CancellationException is NOT caught.
-                _uiState.update { it.copy(isLoading = false, errorMessage = e.message) }
+                showError(e.message)
+            } catch (e: HttpException) {
+                showError("Server error ${e.code()}")
+            } catch (e: Exception) {
+                showError(e.message ?: "Terjadi kesalahan")
             }
+        }
+    }
+
+    private fun showError(message: String?) {
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                errorMessage = message
+            )
         }
     }
 
     private fun cancelLoading() {
         loadJob?.cancel()
-        _uiState.update { it.copy(isLoading = false) }
+        _uiState.update {
+            it.copy(isLoading = false)
+        }
     }
 
     private fun togglePrayer(name: String) {
-        _uiState.update { state ->
-            val done = if (name in state.donePrayers) {
-                state.donePrayers - name
-            } else {
-                state.donePrayers + name
-            }
-            state.copy(donePrayers = done)
+        val isDone = name in _uiState.value.donePrayers
+
+        viewModelScope.launch {
+            dao.upsert(
+                PrayerLogEntry(
+                    prayerName = name,
+                    date = today,
+                    isDone = !isDone
+                )
+            )
         }
     }
 
     private fun clearPrayers() {
-        _uiState.update { it.copy(donePrayers = emptyList()) }
+        viewModelScope.launch {
+            dao.clearDate(today)
+        }
     }
 
     private fun selectDay(index: Int) {
-        _uiState.update { it.copy(selectedDay = index) }
+        _uiState.update {
+            it.copy(selectedDay = index)
+        }
     }
 
     private fun incrementTasbih() {
         _uiState.update { state ->
             val next = state.tasbihCount + 1
+
             if (next == state.roundSize) {
-                state.copy(tasbihCount = 0, completedRounds = state.completedRounds + 1)
+                state.copy(
+                    tasbihCount = 0,
+                    completedRounds = state.completedRounds + 1
+                )
             } else {
                 state.copy(tasbihCount = next)
             }
@@ -101,11 +192,24 @@ class SalatKuViewModel(
     }
 
     private fun resetTasbih() {
-        _uiState.update { it.copy(tasbihCount = 0, completedRounds = 0) }
+        _uiState.update {
+            it.copy(
+                tasbihCount = 0,
+                completedRounds = 0
+            )
+        }
     }
 
     private fun setRoundSize(size: Int) {
-        // HW12 rule: a new target resets the current count but keeps the completed rounds.
-        _uiState.update { it.copy(roundSize = size, tasbihCount = 0) }
+        _uiState.update {
+            it.copy(
+                roundSize = size,
+                tasbihCount = 0
+            )
+        }
+
+        viewModelScope.launch {
+            settingsRepository.setRoundSize(size)
+        }
     }
 }
